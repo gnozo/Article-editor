@@ -655,7 +655,10 @@
                 const header = document.createElement('div');
                 header.className = 'section-header';
                 
-                header.onclick = () => {
+                header.onclick = (e) => {
+                    // Ne pas trigger fold si on clique sur l'input titre
+                    if (e.target.tagName === 'INPUT') return;
+                    
                     // Cycle : unfold -> folded -> collapsed -> unfold
                     if (!section.foldState || section.foldState === 'unfold') {
                         section.foldState = 'folded';
@@ -679,19 +682,22 @@
                 }
                 toggle.style.marginRight = '0.5rem';
 
-                const title = document.createElement('div');
-                title.className = 'section-title';
-                title.textContent = section.isChapo ? 'Chapô' : (section.title || `Section ${idx + 1}`);
+                // Numéro de section
+                const sectionNum = document.createElement('span');
+                sectionNum.textContent = (idx + 1) + '.';
+                sectionNum.style.marginRight = '0.5rem';
+                sectionNum.style.fontWeight = 'bold';
+                sectionNum.style.color = 'var(--text-light)';
 
                 const titleInput = document.createElement('input');
                 titleInput.type = 'text';
                 titleInput.value = section.title || '';
-                titleInput.placeholder = 'Titre/intertître (optionnel)';
+                titleInput.placeholder = section.isChapo ? 'Chapô' : 'Titre/intertître (optionnel)';
                 titleInput.style.flex = '1';
                 titleInput.style.padding = '0.5rem';
                 titleInput.style.border = '1px solid var(--border)';
                 titleInput.style.borderRadius = '4px';
-                titleInput.style.marginLeft = '1rem';
+                titleInput.style.marginLeft = '0.5rem';
                 titleInput.onchange = () => {
                     section.title = titleInput.value;
                     updateStats();
@@ -701,12 +707,13 @@
                     section.title = titleInput.value;
                     updateStats();
                 };
+                if (section.isChapo) {
+                    titleInput.disabled = true;
+                }
 
                 header.appendChild(toggle);
-                header.appendChild(title);
-                if (!section.isChapo) {
-                    header.appendChild(titleInput);
-                }
+                header.appendChild(sectionNum);
+                header.appendChild(titleInput);
 
                 const textarea = document.createElement('textarea');
                 textarea.value = section.content;
