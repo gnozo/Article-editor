@@ -318,23 +318,73 @@
             color: var(--text);
         }
 
-        .section textarea {
-            min-height: auto;
-            height: auto;
+        .textarea-notes-container {
+            display: flex;
+            gap: 1rem;
+            align-items: flex-start;
+        }
+
+        .section.folded .textarea-notes-container {
+            max-height: 120px;
             overflow: hidden;
         }
 
-        .section.folded textarea {
-            max-height: 120px;
-            overflow-y: auto;
+        .section.collapsed .textarea-notes-container {
+            display: none;
         }
 
-        .section.collapsed textarea {
-            display: none;
+        .textarea-wrapper {
+            flex: 1;
+        }
+
+        .textarea-wrapper textarea {
+            width: 100%;
+            height: auto;
+            min-height: 100px;
+        }
+
+        .notes-area {
+            flex: 0 0 200px;
+        }
+
+        .notes-area textarea {
+            width: 100%;
+            height: auto;
+            min-height: 100px;
+            padding: 0.75rem;
+            font-size: 0.85rem;
+            border: 1px dashed var(--border);
+            background: var(--bg-secondary, rgba(0,0,0,0.02));
+            resize: none;
+        }
+
+
+        .notes-label {
+            font-size: 0.7rem;
+            color: var(--text-light);
+            text-transform: uppercase;
+            margin-bottom: 0.3rem;
+            letter-spacing: 0.5px;
         }
 
         .section.collapsed .section-stats {
             display: none;
+        }
+
+        .section textarea {
+            padding: 1rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-family: 'Georgia', serif;
+            font-size: 1rem;
+            line-height: 1.6;
+            resize: vertical;
+            color: var(--text);
+        }
+
+        .section.chapo textarea {
+            font-size: 1.15rem !important;
+            line-height: 1.8 !important;
         }
 
         textarea:focus {
@@ -490,9 +540,10 @@
     <!-- Principal -->
     <div id="mainContent">
         <div class="left-margin">
-            <button class="margin-button" id="versionBtn" title="Historique des versions" onclick="toggleVersionPanel()">📜</button>
-            <button class="margin-button" title="Télécharger" onclick="downloadFile()">💾</button>
-            <button class="margin-button" title="Nouveau projet" onclick="newProject()">➕</button>
+            <button class="margin-button" title="Créer nouveau document" onclick="newProject()">📝</button>
+            <button class="margin-button" title="Historique des versions" id="versionBtn" onclick="toggleVersionPanel()">📜</button>
+            <button class="margin-button" title="Sauvegarder — nommer et sauvegarder cette version" onclick="createCommit()">💾</button>
+            <button class="margin-button" title="Télécharger — exporter votre article en JSON" onclick="downloadFile()">⬇️</button>
         </div>
 
         <div class="version-panel" id="versionPanel">
@@ -578,25 +629,29 @@
                         isChapo: true,
                         title: 'Chapô',
                         content: '',
-                        maxChars: 400
+                        maxChars: 400,
+                        notes: ''
                     },
                     {
                         isChapo: false,
                         title: 'Section 1',
                         content: '',
-                        maxChars: 2533
+                        maxChars: 2533,
+                        notes: ''
                     },
                     {
                         isChapo: false,
                         title: 'Section 2',
                         content: '',
-                        maxChars: 2533
+                        maxChars: 2533,
+                        notes: ''
                     },
                     {
                         isChapo: false,
                         title: 'Conclusion',
                         content: '',
-                        maxChars: 2534
+                        maxChars: 2534,
+                        notes: ''
                     }
                 ]
             };
@@ -640,8 +695,11 @@
         }
 
         function autoResizeTextarea(textarea) {
+            // En unfold/normal, laisser le flex faire le travail
+            // En folded, limiter la hauteur
             textarea.style.height = 'auto';
-            textarea.style.height = textarea.scrollHeight + 'px';
+            const scrollHeight = textarea.scrollHeight;
+            textarea.style.height = Math.max(scrollHeight, 200) + 'px';
         }
 
         function renderSections() {
@@ -715,6 +773,14 @@
                 header.appendChild(sectionNum);
                 header.appendChild(titleInput);
 
+                // Container textarea + notes
+                const textareaNoteContainer = document.createElement('div');
+                textareaNoteContainer.className = 'textarea-notes-container';
+
+                // Textarea wrapper
+                const textareaWrapper = document.createElement('div');
+                textareaWrapper.className = 'textarea-wrapper';
+
                 const textarea = document.createElement('textarea');
                 textarea.value = section.content;
                 textarea.onchange = () => {
@@ -733,12 +799,43 @@
                     autoResizeTextarea(textarea);
                 };
 
+                textareaWrapper.appendChild(textarea);
+
+                // Notes area
+                const notesArea = document.createElement('div');
+                notesArea.className = 'notes-area';
+
+                const notesLabel = document.createElement('div');
+                notesLabel.className = 'notes-label';
+                notesLabel.textContent = 'Notes';
+
+                const notesTextarea = document.createElement('textarea');
+                notesTextarea.value = section.notes || '';
+                notesTextarea.placeholder = 'Rappels, sources, idées...';
+                notesTextarea.onchange = () => {
+                    section.notes = notesTextarea.value;
+                    saveVersion();
+                };
+                notesTextarea.onblur = () => {
+                    section.notes = notesTextarea.value;
+                    saveVersion();
+                };
+                notesTextarea.oninput = () => {
+                    section.notes = notesTextarea.value;
+                };
+
+                notesArea.appendChild(notesLabel);
+                notesArea.appendChild(notesTextarea);
+
+                textareaNoteContainer.appendChild(textareaWrapper);
+                textareaNoteContainer.appendChild(notesArea);
+
                 const stats = document.createElement('div');
                 stats.className = 'section-stats';
                 stats.innerHTML = getSectionStatsHTML(section, idx);
 
                 div.appendChild(header);
-                div.appendChild(textarea);
+                div.appendChild(textareaNoteContainer);
                 div.appendChild(stats);
                 container.appendChild(div);
                 
@@ -932,22 +1029,45 @@
         }
 
         function newProject() {
-            if (confirm('Voulez-vous commencer un nouveau projet ? Les modifications non téléchargées seront perdues.')) {
+            // Dans un sandbox, confirm() ne fonctionne pas
+            // On va juste recharger directement
+            if (confirm('Voulez-vous commencer un nouveau projet ? Les modifications non téléchargées seront perdues.') !== false) {
                 location.reload();
             }
         }
 
-        function downloadFile() {
-            const filename = prompt('Nom du fichier (sans extension):', 'article.json');
-            if (!filename) return;
+        function createCommit() {
+            // Créer une modal pour demander le nom du commit
+            const commitName = prompt('Nom du commit (ex: "Section 1 rédigée"):', '');
+            if (commitName === null) return; // Annulé
+            
+            // Sauvegarder la version nommée
+            const version = {
+                timestamp: new Date(),
+                name: commitName || `Commit ${new Date().toLocaleTimeString()}`,
+                data: JSON.parse(JSON.stringify(data))
+            };
+            
+            versions.push(version);
+            currentVersionIndex = versions.length - 1;
+            renderVersionList();
+            
+            console.log('✅ Commit créé:', version.name);
+        }
 
+        function downloadFile() {
+            const timestamp = new Date().toISOString().slice(0, 19).replace('T', '_');
+            const filename = `article_${timestamp}.json`;
+            
             const json = JSON.stringify(data, null, 2);
             const blob = new Blob([json], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = filename.endsWith('.json') ? filename : filename + '.json';
+            a.download = filename;
+            document.body.appendChild(a);
             a.click();
+            document.body.removeChild(a);
             URL.revokeObjectURL(url);
         }
 
